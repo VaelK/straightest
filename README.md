@@ -18,17 +18,10 @@ statement by statement, stopping at the first error — then knows how to
 resume from where it stopped.
 
 ## Features
-- Detailed info on failing assert statements (no need to remember self.assert* names)
-
-- Auto-discovery of test modules and functions
-
-- Modular fixtures for managing small or parametrized long-lived test resources
-
-- Can run unittest (including trial) test suites out of the box
-
+- quick writing and easy to read
+- resume where it last failed, reloading environement
+- Detailed info on failing assert statements
 - Python 3.10+ or PyPy 3
-
-Rich plugin architecture, with over 1300+ external plugins and thriving community
 
 ## Install
 
