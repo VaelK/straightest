@@ -521,6 +521,7 @@ def _scan_caller_file(*args: Any, **kwargs: Any) -> ScanResult:
         )
     frame = _caller_module_frame()
     filename = frame.f_code.co_filename
+    filename_short = os.path.basename(filename)  # pour déclencher une exception si le fichier n'existe pas
     # Source du module = tout le fichier : les numéros de ligne de l'AST
     # sont donc déjà absolus (décalage nul).
     import tokenize
@@ -545,7 +546,7 @@ def _scan_caller_file(*args: Any, **kwargs: Any) -> ScanResult:
     result = _execute_scan(
         function_key=f"{module_name}.__file__",
         function_name=module_name,
-        source_file=filename,
+        source_file=filename_short,
         source=source,
         stmts=stmts,
         line_offset=line_offset,
