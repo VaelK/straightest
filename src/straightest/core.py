@@ -60,7 +60,8 @@ total = 0
 for entry in CHECKPOINT_DIR.iterdir():
     if entry.is_file():
         total += entry.stat().st_size
-flush_cache()
+if total > MAX_CACHE_SIZE:
+    flush_cache()
 # Symboles des opérateurs de comparaison détaillés dans le rapport d'échec.
 COMPARISON_SYMBOLS = {
     ast.Eq: "==",
