@@ -131,7 +131,8 @@ the scan automatically resumes from where it stopped (see How it works).
    *checkpoint* — along with the hash of the source.
    Each time you launch scan, straghtest with check the cach size. If it 
    exceed 200Mo it cleans it to prevent accumulating large temporary files.
-   You can change that limit by changing MAX_CACH_SIZE in core.py.
+   You can change that limit by changing MAX_CACHE_SIZE# core.py
+ in core.py.
 4. **Resuming**: on the next scan of the same function, the checkpoint is
    loaded and execution resumes directly at the failing statement, with the
    saved variables (the arguments of the new call are ignored while
