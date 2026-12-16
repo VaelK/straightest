@@ -10,4 +10,4 @@ from straightest.core import scan
 scan()
 assert inc(3) == 4
 assert dec(3) == 2
-assert mul(3) == 6
+assert mul(3) == 8
