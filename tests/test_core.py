@@ -11,7 +11,6 @@ import pytest
 import straightest.core as core
 from straightest.core import scan
 
-
 @pytest.fixture(autouse=True)
 def isolated_checkpoints(tmp_path, monkeypatch):
     """Chaque test a son propre dossier de checkpoints, vide."""

@@ -46,17 +46,21 @@ CHECKPOINT_DIR = Path(
     or Path(tempfile.gettempdir()) / "straightest_scans"
 )
 
-# Check temp folder size. If it's too big, erase everything and start fresh.
-MAX_CACH_SIZE = 200 * 1024 * 1024  # 200 MB
-total = 0
-for entry in CHECKPOINT_DIR.iterdir():
-    if entry.is_file():
-        total += entry.stat().st_size
-if total > MAX_CACH_SIZE:  # 200 MB
+
+def flush_cache():
+    """Flush the cache of checkpoints."""
     for entry in CHECKPOINT_DIR.iterdir():
         if entry.is_file():
             entry.unlink()
 
+            
+# Check temp folder size. If it's too big, erase everything and start fresh.
+MAX_CACHE_SIZE = 200 * 1024 * 1024  # 200 MB
+total = 0
+for entry in CHECKPOINT_DIR.iterdir():
+    if entry.is_file():
+        total += entry.stat().st_size
+flush_cache()
 # Symboles des opérateurs de comparaison détaillés dans le rapport d'échec.
 COMPARISON_SYMBOLS = {
     ast.Eq: "==",
