@@ -10,6 +10,9 @@ It shows a clear report of what failed and where.
 It stops at first failure, report it to allow you to fix it. 
 At next run it resumes juste where it last failed, so you skip the part that was already ok.
 
+Comparison between straightest and pytest
+![Screenshot](comp_pytest.png)
+
 `scan` takes also a function as input, reads its source code and executes it
 statement by statement, stopping at the first error — then knows how to
 resume from where it stopped.
