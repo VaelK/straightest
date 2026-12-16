@@ -1,8 +1,10 @@
 # straightest
 
 Two-liner smart testing framework for python.
+
     1. Write simple assert to make your tests: No class, no need for one function par test.
-    3. import straightest at the beginning of the file and add scan() just after.
+    
+    2. import straightest at the beginning of the file and add scan() just after.
 
 It shows a clear report of what failed and where.
 It stops at first failure, report it to allow you to fix it. 
