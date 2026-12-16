@@ -49,19 +49,23 @@ CHECKPOINT_DIR = Path(
 
 def flush_cache():
     """Flush the cache of checkpoints."""
+    CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
     for entry in CHECKPOINT_DIR.iterdir():
         if entry.is_file():
             entry.unlink()
 
-            
+
 # Check temp folder size. If it's too big, erase everything and start fresh.
 MAX_CACHE_SIZE = 200 * 1024 * 1024  # 200 MB
-total = 0
-for entry in CHECKPOINT_DIR.iterdir():
-    if entry.is_file():
-        total += entry.stat().st_size
-if total > MAX_CACHE_SIZE:
-    flush_cache()
+try:
+    total = 0
+    for entry in CHECKPOINT_DIR.iterdir():
+        if entry.is_file():
+            total += entry.stat().st_size
+    if total > MAX_CACHE_SIZE:
+        flush_cache()
+except OSError:
+    pass  # dossier absent ou inaccessible : rien à purger
 # Symboles des opérateurs de comparaison détaillés dans le rapport d'échec.
 COMPARISON_SYMBOLS = {
     ast.Eq: "==",
@@ -147,11 +151,11 @@ class LineResult:
         if self.source_file:
             # Format « fichier:ligne » : la ligne est cliquable dans les
             # consoles VS Code / Visual Studio (renvoi vers la ligne fautive).
-            location = f"{self.source_file}:{self.start_line}"
+            location = f"{self.source_file}:{self.start_line}" if not self.ok else f"First line:{self.start_line}"
             if self.end_line > self.start_line:
                 location += f" (lines {self.start_line}-{self.end_line})"
         else:
-            location = f"line {self.start_line:>2}-{self.end_line:>2}"
+            location = f"line: {self.start_line:>2}-{self.end_line:>2}"
         lines = [f"{location} | {status} | {first_line}"]
         if self.assertion:
             for comp in self.assertion:
@@ -203,7 +207,7 @@ class ScanResult:
         else:
             # Emplacement cliquable (console VS Code / Visual Studio).
             stop = (
-                f"{self.source_file}:{self.stopped_at}"
+                f"line {self.stopped_at}"
                 if self.source_file
                 else f"line {self.stopped_at}"
             )
@@ -421,6 +425,35 @@ def _run(
     return result, None
 
 
+def _rehydrate_definitions(stmts: List[ast.stmt], namespace: dict) -> None:
+    """Re-execute import/def/class statements into a resumed namespace.
+
+    Checkpoints only store picklable values: the functions, classes and
+    imports declared in the scanned code are silently dropped at save
+    time (pickle refuses functions created by exec). Re-running their
+    definitions restores them — idempotent, since these are pure
+    declarations.
+    """
+    keep = [
+        s
+        for s in stmts
+        if isinstance(
+            s,
+            (
+                ast.Import,
+                ast.ImportFrom,
+                ast.FunctionDef,
+                ast.AsyncFunctionDef,
+                ast.ClassDef,
+            ),
+        )
+    ]
+    if not keep:
+        return
+    code = compile(ast.Module(body=keep, type_ignores=[]), "<straightest scan>", "exec")
+    exec(code, namespace)  # noqa: S102 — redéfinition du code scanné
+
+
 def _execute_scan(
     function_key: str,
     function_name: str,
@@ -444,14 +477,18 @@ def _execute_scan(
     saved = _load_checkpoint(path, function_key, source_hash)
     if saved is not None and saved["stop_index"] < len(stmts):
         namespace: dict = dict(saved["namespace"])
+        # Restaurer les fonctions/classes/imports non picklables du code
+        # déjà exécuté (sinon la reprise échoue en NameError).
+        _rehydrate_definitions(stmts[: saved["stop_index"]], namespace)
         result, failed = _run(
             function_name, source_file, source, stmts, line_offset, namespace,
             saved["stop_index"],
         )
 
-        if failed is None:
-            # Tout passe : purge de la mémoire préchargée, puis redémarrage
-            # du début avec un namespace vierge.
+        if failed is None or isinstance(result.lines[-1].error, NameError):
+            # Tout passe, ou une variable non restaurable manque (NameError
+            # à la reprise) : purge de la mémoire préchargée, puis
+            # redémarrage du début avec un namespace vierge.
             path.unlink(missing_ok=True)
             result, failed = _run(
                 function_name, source_file, source, stmts, line_offset,
@@ -522,7 +559,7 @@ def _scan_caller_file(*args: Any, **kwargs: Any) -> ScanResult:
         )
     frame = _caller_module_frame()
     filename = frame.f_code.co_filename
-    filename_short = os.path.basename(filename)  # pour déclencher une exception si le fichier n'existe pas
+    filename_short = os.path.basename(filename)
     # Source du module = tout le fichier : les numéros de ligne de l'AST
     # sont donc déjà absolus (décalage nul).
     import tokenize
@@ -547,7 +584,7 @@ def _scan_caller_file(*args: Any, **kwargs: Any) -> ScanResult:
     result = _execute_scan(
         function_key=f"{module_name}.__file__",
         function_name=module_name,
-        source_file=filename_short,
+        source_file=filename,
         source=source,
         stmts=stmts,
         line_offset=line_offset,

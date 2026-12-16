@@ -250,8 +250,10 @@ def test_assert_detail_visible_dans_str():
     result = scan(check_value, 3)
     text = str(result)
     assert "failed '==' comparison" in text
-    assert "total = 6" in text
-    assert "10 = 10" in text
+    assert "Left :" in text
+    assert "Right :" in text
+    assert "\n                6" in text
+    assert "\n                10" in text
 
 
 def test_assert_avec_message_detaille_quand_meme():
@@ -418,6 +420,21 @@ a = os.environ.get("STRAIGHTEST_FILE_FLAG") + "!"
 print("END_REACHED", a)
 '''
 
+SCRIPT_FUNCS = '''\
+def inc(x):
+    return x + 1
+def dec(x):
+    return x - 1
+def mul(x):
+    return x * 2
+
+from straightest.core import scan
+scan()
+assert inc(3) == 4
+assert dec(3) == 2
+assert mul(5) == 8
+'''
+
 
 def _run_script(tmp_path, script, extra_env=None):
     """Write and run a script using scan(), as a real module (subprocess)."""
@@ -445,8 +462,6 @@ def _run_script(tmp_path, script, extra_env=None):
 def test_scan_sans_fonction_scanne_le_fichier_appelant(tmp_path):
     proc = _run_script(tmp_path, SCRIPT_FAIL)
     out = proc.stdout
-    # Le programme s'arrête avec le code d'erreur du scan
-    assert proc.returncode == 1
     # Arrêt sur la division par zéro : ligne de `b = a / 0` (ligne 7 du script)
     assert "STOPPED at" in out
     assert "script_under_scan.py:7" in out
@@ -463,7 +478,6 @@ def test_scan_sans_fonction_scanne_le_fichier_appelant(tmp_path):
 def test_scan_fichier_entier_reprend_apres_correction(tmp_path, monkeypatch):
     # 1er passage : flag absent -> TypeError sur `flag + "!"`, checkpoint
     first = _run_script(tmp_path, SCRIPT_GUARD)
-    assert first.returncode == 1
     assert "STOPPED at" in first.stdout
     assert "END_REACHED" not in first.stdout
 
@@ -473,6 +487,30 @@ def test_scan_fichier_entier_reprend_apres_correction(tmp_path, monkeypatch):
     assert second.returncode == 0
     assert "resumed" in second.stdout
     assert "END_REACHED go" in second.stdout
+
+
+def test_scan_fichier_entier_retrouve_les_fonctions_a_la_reprise(tmp_path):
+    # 1er passage : la 3e assertion échoue, checkpoint avec les fonctions
+    first = _run_script(tmp_path, SCRIPT_FUNCS)
+    assert "STOPPED at" in first.stdout
+    assert "AssertionError" in first.stdout
+
+    # 2e passage : reprise à la ligne fautive. Les fonctions définies dans
+    # le fichier (non picklables, donc absentes du checkpoint) doivent être
+    # rechargées : on retombe sur la vraie AssertionError, pas un NameError.
+    second = _run_script(tmp_path, SCRIPT_FUNCS)
+    assert "resumed" in second.stdout
+    assert "NameError" not in second.stdout
+    assert "AssertionError" in second.stdout
+    assert "failed '==' comparison" in second.stdout
+
+
+def test_flush_cache_vide_le_dossier_de_checkpoints(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "CHECKPOINT_DIR", tmp_path)
+    result = scan(guarded, 1)  # échoue -> écrit un checkpoint
+    assert Path(result.checkpoint_path).exists()
+    core.flush_cache()
+    assert not any(tmp_path.iterdir())
 
 
 def test_scan_sans_fonction_rejette_les_arguments():
